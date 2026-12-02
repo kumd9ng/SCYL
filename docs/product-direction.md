@@ -52,6 +52,8 @@ The file screen starts its transition approximately one minute before the curren
 
 ## Apple Music search and account connection
 
+The local-file mixer is the first workflow on this page. Apple Music tools are in a collapsed section below it, leaving the two top-level source choices unchanged. Local MP4 decoding and mixing never depend on Apple login.
+
 The automatic-mixing page contains a song/artist search field and a **담기** action. The user searches within SCYL and selects results; there is no Apple link-paste form or nested YouTube/Apple source navigation. Selected songs form a temporary collection of up to 50 songs. Playback and search stop when the SCYL account locks; the collection is cleared. Leaving the foreground pauses playback, while an in-progress Apple sign-in popup may still finish.
 
 With no MusicKit configuration, the production panel uses Apple's public iTunes Search API, requesting up to 20 songs from the US store. The UI identifies this as **미국 공개 음악 목록**, not a complete Korean Apple Music catalog or the user's library. A live 2026-11-26 test returned 20 US results for BTS and IU, while the Korean BTS query returned zero. This fallback displays song, artist, and album metadata without iTunes artwork or raw preview audio. Typing does not start a search; submitting the form does. Successful public results are cached in page memory for two minutes.

@@ -72,6 +72,8 @@ File beatmatching adjusts playback rate, which also changes pitch; pitch-preserv
 
 The **MP4 두 곡 데모** button decodes two actual 96-second MP4 files with original 114/126 BPM music. It starts three seconds before the planned transition so the listener can hear the mix immediately. **전환 구간 듣기** does the same for selected files. The sample generator is `scripts/create-mp4-mix-samples.mjs` (requires FFmpeg); the bundled samples need no transcoding server.
 
+File selection, demo playback, transition preview, pause/resume, and stop are grouped above the first dial. The Apple Music search tools remain available in a collapsed section below the mixer; using the bundled MP4s or local files requires no Apple account. The player keeps the shared gray/orange theme, with transition curves alone between the two dials.
+
 Leaving the app or an audio interruption pauses both tracks at their current positions. Returning to the app does not restart sound automatically; press **이어 듣기** to continue. Native playback waits until the app has confirmed it is ready and active.
 
 ## Apple Music search

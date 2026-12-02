@@ -20,6 +20,25 @@ let appleMusicPanel;
 const accountGate = mountAccount({ onLock() { waveTransport?.cancel(); playbackIntent++; wantsPlayback = false; engine?.pause(); appleMusicPanel?.clear(); } });
 const format = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
 function message(text) { if (text !== lastStatus) { $('engine-message').textContent = text; lastStatus = text; } }
+function syncPlaybackControls(snapshot = engine?.snapshot()) {
+  const ready = !!engine && tracks.length > 0 && !busy;
+  const playing = snapshot?.state === 'playing', paused = snapshot?.state === 'paused';
+  const resumable = paused && (playbackStarted || snapshot.position > 0);
+  const replay = '현재 곡 처음부터';
+  const playLabel = playing || snapshot?.state === 'ended' ? replay
+    : paused && (playbackStarted || snapshot.position > 0) ? '이 위치에서 재생'
+      : tracks.length === 1 ? '재생' : '세트 재생';
+  for (const [id, disabled, label] of [
+    ['demo-play', !ready, playLabel],
+    ['preview-mix', !ready || tracks.length < 2, null],
+    ['pause', !ready || !playing && !resumable, resumable ? '이어 듣기' : '일시정지'],
+    ['stop', !ready || !playing && !resumable, null],
+  ]) {
+    const button = $(id);
+    if (button.disabled !== disabled) button.disabled = disabled;
+    if (label && button.textContent !== label) button.textContent = label;
+  }
+}
 const playbackLifecycle = createFilePlaybackLifecycle({
   onInterrupt(reason) {
     appleMusicPanel?.suspend();
@@ -28,8 +47,7 @@ const playbackLifecycle = createFilePlaybackLifecycle({
     if (!engine) return;
     if (engine.snapshot().state === 'playing') engine.pause();
     if (engine.snapshot().state !== 'paused') return;
-    $('pause').disabled = false; $('pause').textContent = '이어 듣기';
-    $('demo-play').textContent = '이 위치에서 재생';
+    syncPlaybackControls();
     message(reason.startsWith('audio-')
       ? '기기의 오디오가 중단되어 일시정지했습니다. 이어 듣기를 누르면 같은 위치에서 재생합니다.'
       : '앱을 벗어나 일시정지했습니다. 돌아온 뒤 이어 듣기를 눌러 주세요.');
@@ -50,10 +68,13 @@ appleMusicPanel = mountAppleMusicPanel({
   canUse: () => accountGate.canUse() && playbackLifecycle.canRequestPlayback() && !document.querySelector('dialog[open]'),
   onActivate() {
     waveTransport?.cancel(); playbackIntent++; wantsPlayback = false; engine?.pause();
-    if (engine) { $('pause').textContent = '이어 듣기'; $('demo-play').textContent = '이 위치에서 재생'; }
+    syncPlaybackControls();
   },
 });
 appleMusicPanel.activate();
+$('apple-music-tools')?.addEventListener('toggle', event => {
+  if (!event.currentTarget.open) appleMusicPanel.suspend();
+});
 new MutationObserver(() => {
   if (document.querySelector('dialog[open]')) appleMusicPanel.suspend();
 }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
@@ -72,7 +93,7 @@ function renderQueue() {
   }));
 }
 function renderTracks() {
-  $('preview-mix').disabled = tracks.length < 2;
+  syncPlaybackControls();
   for (let index = 0; index < 2; index++) {
     const key = index ? 'b' : 'a', track = tracks[index];
     $('title-' + key).textContent = track?.title || (index ? fileQueue[queueIndex + 1]?.title || '다음 곡 없음' : '음악 파일을 선택하세요');
@@ -87,8 +108,7 @@ function resetSession(mode) {
   wantsPlayback = false; engine?.dispose(); engine = null; tracks = []; fileQueue = []; queueIndex = 0;
   sourceMode = mode; loadingNext = false; busy = false;
   playbackStarted = false;
-  $('demo-play').disabled = true; $('pause').disabled = true; $('stop').disabled = true;
-  $('pause').textContent = '일시정지'; $('demo-play').textContent = '세트 재생'; renderTracks();
+  renderTracks();
   return generation;
 }
 function createEngine() {
@@ -99,11 +119,13 @@ function createEngine() {
       if ($('fx-sheet').open) $('fx-sheet').close();
       engine.queueNext(null); tracks = [tracks[1]];
       queueIndex = fileQueue.findIndex(item => item.id === tracks[0].id);
-      $('demo-play').textContent = '현재 곡 처음부터';
       renderTracks();
       if (sourceMode === 'files') void attachNext(generation, engine);
     },
-    onFinished() { message(loadingNext ? '다음 곡을 준비하고 있습니다.' : '세트 재생이 끝났습니다.'); },
+    onFinished() {
+      syncPlaybackControls();
+      message(loadingNext ? '다음 곡을 준비하고 있습니다.' : '세트 재생이 끝났습니다.');
+    },
     onError(error) { message('재생 오류: ' + error.message); },
   });
   engine.setTracks(tracks);
@@ -182,10 +204,12 @@ $('audio-files').addEventListener('change', async event => {
       }
     }
     if (!tracks.length) { message('재생할 오디오를 찾지 못했습니다. 소리가 포함된 MP4, MP3 또는 WAV 파일을 선택해 주세요.'); return; }
-    createEngine(); $('demo-play').disabled = false;
-    message(`${fileQueue.length}곡을 담았습니다. 끝나기 약 1분 전부터 믹싱합니다. ‘전환 구간 듣기’로 바로 확인할 수 있어요.`); renderTracks();
+    createEngine();
+    message(fileQueue.length === 1
+      ? '한 곡이 준비됐습니다. 재생을 누르면 들을 수 있어요. 믹싱하려면 두 곡 이상 함께 선택해 주세요.'
+      : `${fileQueue.length}곡을 담았습니다. 끝나기 약 1분 전부터 믹싱합니다. ‘전환 구간 듣기’로 바로 확인할 수 있어요.`); renderTracks();
   } catch (error) { if (generation === token) message(error.message); }
-  finally { if (generation === token) busy = false; }
+  finally { if (generation === token) { busy = false; renderTracks(); } }
 });
 function seekBeforeTransition(target) {
   const plan = target.snapshot().plan;
@@ -217,10 +241,9 @@ $('demo-load').addEventListener('click', async () => {
     if (intent === playbackIntent && playbackLifecycle.canPlay()) {
       engine.resume(); wantsPlayback = true; playbackStarted = true;
     }
-    $('demo-play').disabled = false; $('demo-play').textContent = '데모 다시 듣기'; $('pause').disabled = false; $('stop').disabled = false;
     message(playbackStarted ? '전환 3초 전부터 재생합니다. 다음 곡의 박자를 맞추고 약 1분 동안 볼륨을 교차합니다.' : 'MP4 두 곡이 준비됐습니다. 재생을 눌러 전환 구간을 들어보세요.'); renderTracks();
   } catch (error) { if (token === generation) message(error.message); }
-  finally { if (token === generation) busy = false; }
+  finally { if (token === generation) { busy = false; renderTracks(); } }
 });
 $('demo-play').addEventListener('click', async () => {
   if (busy || !engine) return;
@@ -233,41 +256,42 @@ $('demo-play').addEventListener('click', async () => {
     if (context.state !== 'running') throw new Error('오디오를 시작하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
     if (targetEngine.snapshot().state !== 'paused') {
       targetEngine.prepare(mixOptions);
-      if (sourceMode === 'demo') seekBeforeTransition(targetEngine);
     }
     targetEngine.resume(); wantsPlayback = true; playbackStarted = true;
-    $('pause').disabled = false; $('stop').disabled = false; $('pause').textContent = '일시정지';
-    $('demo-play').textContent = sourceMode === 'demo' && tracks.length > 1 ? '데모 다시 듣기' : '현재 곡 처음부터'; message('재생 중 · 분석한 박자에 맞춰 다음 곡으로 전환합니다.');
+    syncPlaybackControls();
+    message(tracks.length > 1 ? '재생 중 · 분석한 박자에 맞춰 다음 곡으로 전환합니다.' : '재생 중');
   } catch (error) { if (token === generation && targetEngine === engine && intent === playbackIntent) message(error.message); }
 });
 $('preview-mix').addEventListener('click', async () => {
   if (busy || !engine || tracks.length < 2 || !allowPlaybackRequest()) return;
   waveTransport?.cancel();
-  const target = engine, token = generation, intent = ++playbackIntent;
+  const target = engine, token = generation, intent = ++playbackIntent, pair = tracks.map(track => track.id).join('|');
   try {
     await getContext().resume();
-    if (token !== generation || target !== engine || intent !== playbackIntent || !playbackLifecycle.canPlay()) return;
+    if (token !== generation || target !== engine || intent !== playbackIntent || pair !== tracks.map(track => track.id).join('|') || !playbackLifecycle.canPlay()) return;
     target.prepare(mixOptions); seekBeforeTransition(target); target.resume();
     wantsPlayback = true; playbackStarted = true;
-    $('pause').disabled = false; $('stop').disabled = false; $('pause').textContent = '일시정지';
+    syncPlaybackControls();
     message('전환 3초 전부터 재생합니다. 두 곡의 소리가 함께 들리는지 확인해 보세요.');
-  } catch (error) { if (token === generation && target === engine) message(error.message); }
+  } catch (error) { if (token === generation && target === engine && intent === playbackIntent) message(error.message); }
 });
 $('pause').addEventListener('click', async () => {
-  if (!engine) return;
+  if (busy || !engine) return;
   waveTransport?.cancel();
   const targetEngine = engine, token = generation, intent = ++playbackIntent;
   try {
-    if (targetEngine.snapshot().state === 'paused') {
+    const state = targetEngine.snapshot().state;
+    if (state !== 'paused' && state !== 'playing') { syncPlaybackControls(); return; }
+    if (state === 'paused') {
       if (!allowPlaybackRequest()) return;
       await context.resume();
       if (token !== generation || targetEngine !== engine || intent !== playbackIntent || !playbackLifecycle.canRequestPlayback()) return;
       if (context.state !== 'running') throw new Error('재생 버튼을 다시 눌러 주세요.');
-      targetEngine.resume(); wantsPlayback = true; playbackStarted = true; $('pause').textContent = '일시정지'; $('demo-play').textContent = '현재 곡 처음부터'; message('재생을 이어갑니다.');
-    } else { wantsPlayback = false; targetEngine.pause(); $('pause').textContent = '이어 듣기'; $('demo-play').textContent = '이 위치에서 재생'; message('일시정지했습니다. 이어 듣기를 누르면 같은 위치에서 재생합니다.'); }
+      targetEngine.resume(); wantsPlayback = true; playbackStarted = true; syncPlaybackControls(); message('재생을 이어갑니다.');
+    } else { wantsPlayback = false; targetEngine.pause(); syncPlaybackControls(); message('일시정지했습니다. 이어 듣기를 누르면 같은 위치에서 재생합니다.'); }
   } catch (error) { if (token === generation && targetEngine === engine && intent === playbackIntent) message(error.message); }
 });
-$('stop').addEventListener('click', () => { waveTransport?.cancel(); playbackIntent++; wantsPlayback = false; playbackStarted = false; engine?.stop(); if (engine) engine.setTracks(tracks); $('pause').disabled = true; $('stop').disabled = true; $('demo-play').textContent = '세트 재생'; message('정지했습니다.'); });
+$('stop').addEventListener('click', () => { waveTransport?.cancel(); playbackIntent++; wantsPlayback = false; playbackStarted = false; engine?.stop(); if (engine) engine.setTracks(tracks); syncPlaybackControls(); message('정지했습니다.'); });
 document.querySelectorAll('.lab-fx').forEach(button => button.addEventListener('click', () => {
   if (!engine || !tracks[Number(button.dataset.deck)]) { message('음악 파일이나 데모를 준비한 뒤 FX를 적용할 수 있습니다.'); return; }
   selectedFx = Number(button.dataset.deck);
@@ -295,10 +319,7 @@ waveTransport = createWaveformTransport({
   onBegin() { playbackIntent++; wantsPlayback = false; },
   onChange({ seeking, cancelled, snapshot }) {
     if (!snapshot) return;
-    $('pause').textContent = '이어 듣기';
-    $('pause').disabled = snapshot.state !== 'paused';
-    $('stop').disabled = false;
-    $('demo-play').textContent = snapshot.state === 'paused' ? '이 위치에서 재생' : '현재 곡 처음부터';
+    syncPlaybackControls(snapshot);
     if (!cancelled) message(seeking ? `재생 위치 이동 · ${format(snapshot.position)}` : `${format(snapshot.position)} 위치로 이동했습니다.`);
   },
   async onResume(target, isCurrent) {
@@ -306,8 +327,7 @@ waveTransport = createWaveformTransport({
     await getContext().resume();
     if (!isCurrent() || token !== generation || intent !== playbackIntent || engine !== target || !playbackLifecycle.canPlay()) return;
     target.resume(); wantsPlayback = true; playbackStarted = true;
-    $('pause').disabled = false; $('pause').textContent = '일시정지';
-    $('demo-play').textContent = '현재 곡 처음부터';
+    syncPlaybackControls();
     message('이동한 위치에서 두 곡을 함께 이어 듣습니다.');
   },
   onError(error) { message(`재생 위치를 옮기지 못했습니다. ${error.message}`); },
@@ -393,6 +413,7 @@ function drawWave(snapshot) {
 }
 function frame() {
   const snapshot = engine?.snapshot();
+  syncPlaybackControls(snapshot);
   drawWave(snapshot);
   canvas.setAttribute('aria-disabled', String(!snapshot?.duration || busy || !playbackLifecycle.canRequestPlayback()));
   canvas.setAttribute('aria-valuemax', String(Number((snapshot?.duration || 0).toFixed(2))));

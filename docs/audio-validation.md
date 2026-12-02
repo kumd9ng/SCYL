@@ -1,4 +1,14 @@
-# Audio validation · 0.3.2
+# Audio validation
+
+## MP4 minute-long mixing · 0.4.16 / 0.4.17
+
+The bundled original music samples are two 96-second MP4 files at 114 and 126 BPM, with H.264 video and AAC mono audio. Desktop Chrome decoded the real MP4s and analyzed their PCM through the production worker in version 0.4.16. Detected tempos were 113.999994 and 126.000005 BPM. The transition started at 36.485 seconds, lasted 59.474 seconds, and used a next-track playback rate of 0.904762. Offline PCM rendering contained both sources during the fade, with a maximum measured drum-beat difference of 0.590 ms for these samples.
+
+Version 0.4.17 preserves that decoder, analysis, planner, engine, and sample data. It updates the page controls and layout. All 302 automated tests and the web build pass, including seven new page-handler/engine regression tests covering preview after pause, stop and replay, natural end, single-file loading, failed decoding, stale resume cancellation, and closing the Apple Music tools. Those control tests use a simulated DOM and decoder; they do not establish physical-device audio quality.
+
+On 3 December 2026, 28 further checks passed in normal desktop Chrome at 390 px width. A physical click started the real MP4 demo, followed by checks of both overlapping decks, pause/preview labels, pause/resume, stop/replay from zero, a corrupted MP4 error followed by demo recovery, normal MP4 file selection, and natural end/replay. Controls were above the first dial; the transition area remained between the dials; the Apple Music tools started collapsed; and the page had no horizontal overflow. The isolated test page substituted only the account adapter, not decoded audio or the mixer; production account checks remain unchanged. This was desktop Chrome at a mobile viewport, not playback on a physical phone.
+
+## Earlier file-mixing checks · 0.3.2
 
 Checked on 25 November 2026 in desktop Chrome on Windows. These results concern local-file audio, not YouTube mixing or a physical mobile device.
 
