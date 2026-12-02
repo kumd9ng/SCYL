@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planMix, equalPowerGains } from '../lib/mix-planner.mjs';
+import { analyzeAudio } from '../lib/audio-analysis.mjs';
 
 const current = { duration: 120, bpm: 120, beatOffset: .12, confidence: .93 };
 const next = { duration: 100, bpm: 128, beatOffset: .31, confidence: .91 };
@@ -118,4 +119,61 @@ test('equal-power fades have silent endpoints, continuous direction, and unit su
     previous = gains;
   }
   assert.throws(() => equalPowerGains(NaN), /finite/);
+});
+
+function measuredTrack(bpm, phase, quiet = null) {
+  const sampleRate = 8000, duration = 180;
+  const samples = new Float32Array(duration * sampleRate);
+  for (let beat = phase; beat < duration; beat += 60 / bpm) {
+    const amplitude = quiet && beat >= quiet[0] && beat < quiet[1] ? .04 : .7;
+    const start = Math.round(beat * sampleRate);
+    for (let index = 0; index < .04 * sampleRate && start + index < samples.length; index++) {
+      const time = index / sampleRate;
+      samples[start + index] = amplitude * Math.exp(-time * 100) * Math.sin(2 * Math.PI * 880 * time);
+    }
+  }
+  return analyzeAudio({ channels: [samples], sampleRate });
+}
+
+test('different measured BPMs overlap about a minute before the end and stay aligned throughout', () => {
+  const outgoing = measuredTrack(120, .12, [121, 122]);
+  const incoming = measuredTrack(132, .31);
+  const plan = planMix({ current: outgoing, next: incoming, currentPosition: 30, now: 4, fadeDuration: 60 });
+  assert.equal(plan.mode, 'beatmatched');
+  assert.equal(plan.cue.kind, 'quiet-beat');
+  assert.ok(plan.cue.energyRatio < .2);
+  assert.ok(plan.outgoingPosition >= 120 && plan.outgoingPosition <= 122);
+  assert.ok(plan.outgoingPosition >= 121 && plan.outgoingPosition < 122, 'Use the measured quieter passage');
+  assert.ok(plan.fadeDuration >= 57 && plan.fadeDuration <= 60);
+  assert.ok(Math.abs(plan.rate - 120 / 132) < .001);
+  for (let beat = 0; beat * plan.beatPeriod <= plan.fadeDuration; beat++) {
+    onGrid(plan.outgoingPosition + beat * plan.beatPeriod, outgoing);
+    onGrid(plan.offset + beat * plan.beatPeriod * plan.rate, incoming);
+  }
+  assert.ok(plan.endTime <= 4 + 150);
+  assert.ok(plan.offset + plan.fadeDuration * plan.rate <= incoming.duration);
+});
+
+test('quiet regions outside the two-second window do not shift the requested one-minute boundary', () => {
+  const outgoing = measuredTrack(120, .12, [130, 138]);
+  const incoming = measuredTrack(132, .31);
+  const plan = planMix({ current: outgoing, next: incoming, currentPosition: 0, fadeDuration: 60 });
+  assert.equal(plan.cue.kind, 'beat');
+  assert.ok(plan.outgoingPosition >= 120 && plan.outgoingPosition < 121);
+  assert.ok(plan.fadeDuration > 59);
+  const exact = planMix({ current: outgoing, next: incoming, currentPosition: 0, overlapRatio: .1 });
+  near(exact.outgoingPosition, 162); near(exact.fadeDuration, 18);
+});
+
+test('one-minute request remains safe for short sources, late preparation and unusable energy', () => {
+  for (const pair of [
+    { a: { ...current, duration: 12 }, b: { ...next, duration: 9 }, position: 0 },
+    { a: current, b: next, position: 117 },
+    { a: { ...current, energyEnvelope: { step: .1, values: new Float32Array(1200).fill(NaN) } }, b: next, position: 0 },
+  ]) {
+    const plan = planMix({ current: pair.a, next: pair.b, currentPosition: pair.position, fadeDuration: 60 });
+    assert.ok(plan.delay >= 0 && plan.fadeDuration >= 0);
+    assert.ok(plan.endTime <= pair.a.duration - pair.position + 1e-8);
+    assert.ok(plan.offset + plan.fadeDuration * plan.rate <= pair.b.duration + 1e-8);
+  }
 });

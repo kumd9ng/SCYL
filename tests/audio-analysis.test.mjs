@@ -78,3 +78,19 @@ test('waveform peaks preserve amplitude and analysis rejects malformed input', (
   assert.throws(() => analyzeAudio({ channels: [new Float32Array(2), new Float32Array(3)], sampleRate: 8000 }), /equal lengths/);
   assert.throws(() => analyzeAudio({ channels: [new Float32Array(2)], sampleRate: 0 }), /sampleRate/);
 });
+
+test('transition energy follows a real quiet passage without inventing a tempo', () => {
+  const sampleRate = 8000, duration = 12;
+  const channel = Float32Array.from({ length: sampleRate * duration }, (_, index) => {
+    const time = index / sampleRate;
+    return (time >= 6 && time < 7 ? .04 : .4) * Math.sin(2 * Math.PI * 440 * time);
+  });
+  const result = analyzeAudio({ channels: [channel], sampleRate });
+  const { values, step } = result.energyEnvelope;
+  assert.ok(values instanceof Float32Array);
+  assert.ok(values.length <= duration * 20 + 1, 'The transition envelope must remain small');
+  assert.ok(Math.abs(values[Math.floor(6.5 / step)] / values[Math.floor(5.5 / step)] - .1) < .005);
+  assert.equal(result.bpm, null, 'One quieter passage is not evidence of a beat grid');
+  const stereo = analyzeAudio({ channels: [channel, Float32Array.from(channel, value => -value)], sampleRate });
+  assert.ok(Math.abs(stereo.energyEnvelope.values[100] - values[100]) < 1e-6);
+});

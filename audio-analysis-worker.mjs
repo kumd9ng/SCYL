@@ -8,7 +8,9 @@ self.addEventListener('message', event => {
     analysis.analysisSampleRate = sampleRate;
     analysis.sampleRate = sourceSampleRate;
     analysis.duration = sourceDuration;
-    self.postMessage({ ok: true, analysis }, [analysis.peaks.buffer]);
+    const transfers = [analysis.peaks.buffer];
+    if (analysis.energyEnvelope?.values instanceof Float32Array) transfers.push(analysis.energyEnvelope.values.buffer);
+    self.postMessage({ ok: true, analysis }, transfers);
   } catch (error) {
     self.postMessage({ ok: false, error: error instanceof Error ? error.message : '음원 분석에 실패했습니다.' });
   }

@@ -23,7 +23,7 @@ function audioBuffer({ duration = 8, sampleRate = 48000, channelCount = 2 } = {}
 
 function environment(t, options = {}) {
   const buffer = options.buffer || audioBuffer();
-  const state = { created: [], revoked: [], workers: [], plays: 0, pauses: 0, decodes: 0, reads: 0 };
+  const state = { created: [], revoked: [], workers: [], elements: [], plays: 0, pauses: 0, decodes: 0, reads: 0 };
   const keys = ['Audio', 'Worker', 'document', 'self'];
   const descriptors = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const createObjectURL = URL.createObjectURL, revokeObjectURL = URL.revokeObjectURL;
@@ -43,6 +43,10 @@ function environment(t, options = {}) {
     pause() { state.pauses++; }
     play() { state.plays++; throw new Error('Metadata loading must not play audio.'); }
     removeAttribute(name) { if (name === 'src') this.src = ''; }
+  };
+  globalThis.document.createElement = tag => {
+    assert.equal(tag, 'video');
+    const element = new Audio(); state.elements.push(element); return element;
   };
   globalThis.Worker = class {
     constructor(url, config) { this.url = String(url); this.config = config; state.workers.push(this); }
@@ -170,4 +174,59 @@ test('missing worker support fails explicitly instead of analyzing on the UI thr
   globalThis.Worker = undefined;
   await assert.rejects(loadAudioFile(file, { context }), /별도 음원 분석/);
   assert.equal(state.decodes, 0); assert.equal(state.created.length, 0);
+});
+
+test('MP4 video audio follows the same real PCM analysis without playing video', async t => {
+  const { state, file, context, buffer } = environment(t);
+  file.name = 'Two decks.MP4'; file.type = 'video/mp4';
+  const result = await loadAudioFile(file, { context, id: 'mp4-song' });
+  assert.equal(result.buffer, buffer); assert.equal(result.title, 'Two decks');
+  assert.ok(Math.abs(result.analysis.bpm - 120) < .8);
+  assert.equal(state.elements.length, 1);
+  assert.equal(state.elements[0].preload, 'metadata');
+  assert.equal(state.elements[0].autoplay, false);
+  assert.equal(state.elements[0].muted, true);
+  assert.equal(state.elements[0].playsInline, true);
+  assert.equal(state.elements[0].src, '');
+  assert.equal(state.plays, 0); assert.equal(state.decodes, 1);
+  assert.deepEqual(state.revoked, state.created);
+});
+
+test('audio-only MP4 and MP4 with omitted MIME type are accepted', async t => {
+  const { state, file, context } = environment(t);
+  file.name = 'Audio only'; file.type = 'audio/mp4; codecs="mp4a.40.2"';
+  await loadAudioFile(file, { context });
+  file.name = 'Another.mp4'; file.type = '';
+  await loadAudioFile(file, { context });
+  assert.equal(state.decodes, 2); assert.equal(state.elements.length, 2);
+  assert.equal(state.plays, 0); assert.deepEqual(state.revoked, state.created);
+});
+
+test('MP4 without decodable audio explains missing audio or unsupported codec and releases metadata', async t => {
+  const { state, file, context } = environment(t, { decode: async () => { throw new DOMException('Unable to decode audio data', 'EncodingError'); } });
+  file.name = 'No audio.mp4'; file.type = 'video/mp4';
+  await assert.rejects(loadAudioFile(file, { context }), error => {
+    assert.match(error.message, /MP4의 오디오/); assert.match(error.message, /AAC/);
+    assert.equal(error.cause.name, 'EncodingError'); return true;
+  });
+  assert.equal(state.workers.length, 0); assert.equal(state.plays, 0);
+  assert.deepEqual(state.revoked, state.created);
+});
+
+test('cancelling MP4 metadata cleans up its video element without reading the file', async t => {
+  const { state, file, context } = environment(t, { holdMetadata: true });
+  file.name = 'Large video.mp4';
+  const controller = new AbortController();
+  const pending = loadAudioFile(file, { context, signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(state.elements.length, 1); assert.equal(state.elements[0].src, '');
+  assert.equal(state.reads, 0); assert.equal(state.decodes, 0); assert.equal(state.plays, 0);
+  assert.deepEqual(state.revoked, state.created);
+});
+
+test('unsupported ordinary audio produces a localized decoder error too', async t => {
+  const { state, file, context } = environment(t, { decode: async () => { throw new DOMException('Unknown audio format', 'EncodingError'); } });
+  await assert.rejects(loadAudioFile(file, { context }), /이 파일의 오디오를 읽을 수 없습니다/);
+  assert.equal(state.workers.length, 0); assert.deepEqual(state.revoked, state.created);
 });

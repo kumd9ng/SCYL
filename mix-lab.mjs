@@ -1,5 +1,3 @@
-import { createDemoAudio } from './lib/demo-audio.mjs';
-import { analyzeAudio } from './lib/audio-analysis.mjs';
 import { createAudioMixEngine } from './lib/audio-engine.mjs';
 import { loadAudioFile } from './lib/audio-files.mjs';
 import { createFilePlaybackLifecycle } from './lib/file-playback-lifecycle.mjs';
@@ -8,7 +6,11 @@ import { mountAccount } from './lib/account-ui.mjs';
 import { mountAppleMusicPanel } from './lib/apple-music-panel.mjs';
 
 const $ = id => document.getElementById(id);
-const mixOptions = Object.freeze({ fadeDuration: 8, beatmatch: true });
+const mixOptions = Object.freeze({ fadeDuration: 60, beatmatch: true });
+const mp4Samples = [
+  { file: 'sample-114.mp4', title: 'MP4 데모 A · 114 BPM' },
+  { file: 'sample-126.mp4', title: 'MP4 데모 B · 126 BPM' },
+];
 let context, engine, tracks = [], fileQueue = [], queueIndex = 0;
 let sourceMode = 'none', busy = false, selectedFx = 0, lastStatus = '';
 let generation = 0, playbackIntent = 0, loadingNext = false, wantsPlayback = false, loading = new AbortController();
@@ -70,6 +72,7 @@ function renderQueue() {
   }));
 }
 function renderTracks() {
+  $('preview-mix').disabled = tracks.length < 2;
   for (let index = 0; index < 2; index++) {
     const key = index ? 'b' : 'a', track = tracks[index];
     $('title-' + key).textContent = track?.title || (index ? fileQueue[queueIndex + 1]?.title || '다음 곡 없음' : '음악 파일을 선택하세요');
@@ -91,12 +94,14 @@ function resetSession(mode) {
 function createEngine() {
   engine = createAudioMixEngine({ context: getContext(), masterGain: .65,
     onAdvance(event) {
-      if (sourceMode !== 'files' || tracks[1]?.id !== event.to.id) return;
+      if (!['files', 'demo'].includes(sourceMode) || tracks[1]?.id !== event.to.id) return;
       waveTransport?.cancel();
       if ($('fx-sheet').open) $('fx-sheet').close();
       engine.queueNext(null); tracks = [tracks[1]];
       queueIndex = fileQueue.findIndex(item => item.id === tracks[0].id);
-      renderTracks(); void attachNext(generation, engine);
+      $('demo-play').textContent = '현재 곡 처음부터';
+      renderTracks();
+      if (sourceMode === 'files') void attachNext(generation, engine);
     },
     onFinished() { message(loadingNext ? '다음 곡을 준비하고 있습니다.' : '세트 재생이 끝났습니다.'); },
     onError(error) { message('재생 오류: ' + error.message); },
@@ -165,7 +170,7 @@ $('audio-files').addEventListener('change', async event => {
   if (files.length > 100) { message('한 번에 최대 100곡까지 선택할 수 있습니다.'); return; }
   const token = resetSession('files'); busy = true;
   fileQueue = files.map(file => ({ id: crypto.randomUUID(), title: file.name.replace(/\.[^.]+$/, '') || file.name, file }));
-  $('source-note').textContent = '파일 음원의 BPM과 박자를 맞춰 자동 믹싱합니다. 음원과 분석 데이터는 이 기기에서만 처리합니다.';
+  $('source-note').textContent = '첫 곡이 끝나기 약 1분 전부터 박자를 맞춰 섞습니다. MP4는 오디오만 사용하며 파일은 이 기기에서 처리합니다.';
   try {
     getContext();
     for (let index = 0; index < fileQueue.length && tracks.length < 2;) {
@@ -176,30 +181,44 @@ $('audio-files').addEventListener('change', async event => {
         fileQueue.splice(index, 1); message(`${entry.title}: ${error.message}`);
       }
     }
-    if (!tracks.length) { message('재생할 수 있는 음악 파일을 찾지 못했습니다. MP3 또는 WAV 파일을 선택해 주세요.'); return; }
+    if (!tracks.length) { message('재생할 오디오를 찾지 못했습니다. 소리가 포함된 MP4, MP3 또는 WAV 파일을 선택해 주세요.'); return; }
     createEngine(); $('demo-play').disabled = false;
-    message(`${fileQueue.length}곡을 담았습니다. 박자를 맞춰 이어 재생합니다. 박자가 불확실한 곡은 볼륨을 교차합니다.`); renderTracks();
+    message(`${fileQueue.length}곡을 담았습니다. 끝나기 약 1분 전부터 믹싱합니다. ‘전환 구간 듣기’로 바로 확인할 수 있어요.`); renderTracks();
   } catch (error) { if (generation === token) message(error.message); }
   finally { if (generation === token) busy = false; }
 });
-function makeDemoTrack(settings, id, title) {
-  const data = createDemoAudio(settings), buffer = getContext().createBuffer(data.channels.length, data.channels[0].length, data.sampleRate);
-  data.channels.forEach((channel, index) => buffer.copyToChannel(channel, index));
-  return { id, title, buffer, analysis: analyzeAudio(data, { peakCount: 4096 }) };
+function seekBeforeTransition(target) {
+  const plan = target.snapshot().plan;
+  target.seek(Math.max(0, (plan?.outgoingPosition || 0) - 3));
 }
 $('demo-load').addEventListener('click', async () => {
   if (!allowPlaybackRequest()) return;
-  const token = resetSession('demo'), intent = playbackIntent; busy = true;
+  const token = resetSession('demo'), intent = playbackIntent, signal = loading.signal; busy = true;
   try {
     await getContext().resume();
     if (token !== generation || intent !== playbackIntent || !playbackLifecycle.canRequestPlayback()) return;
     if (context.state !== 'running') throw new Error('오디오를 시작하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
-    tracks = [makeDemoTrack({ bpm: 120, phase: .08 }, 'demo-a', '합성 데모 · 120 BPM'), makeDemoTrack({ bpm: 126, phase: .13, voice: 1 }, 'demo-b', '합성 데모 · 126 BPM')];
-    fileQueue = tracks.map(({ id, title }) => ({ id, title }));
-    $('source-note').textContent = '직접 합성한 두 음원으로 믹싱을 확인하는 데모입니다. YouTube 음원이 아닙니다.';
-    createEngine(); engine.seek(Math.max(0, tracks[0].buffer.duration - mixOptions.fadeDuration - 3)); engine.resume(); wantsPlayback = true; playbackStarted = true;
+    const prepared = [];
+    for (const [index, sample] of mp4Samples.entries()) {
+      message(`${sample.title} · MP4 오디오와 박자를 분석하고 있습니다.`);
+      const response = await fetch(new URL(`assets/audio/${sample.file}`, document.baseURI), { signal });
+      if (!response.ok) throw new Error('MP4 데모를 불러오지 못했습니다. 다시 눌러 주세요.');
+      const bytes = await response.blob();
+      if (token !== generation || signal.aborted) return;
+      const file = new File([bytes], sample.file, { type: 'video/mp4' });
+      const track = await loadAudioFile(file, { context, id: `mp4-demo-${index}`, title: sample.title, signal });
+      if (token !== generation) return;
+      prepared.push(track);
+    }
+    if (token !== generation) return;
+    tracks = prepared; fileQueue = tracks.map(({ id, title }) => ({ id, title }));
+    $('source-note').textContent = '114 BPM과 126 BPM으로 만든 MP4 두 개입니다. 실제 파일의 오디오를 분석해 끝나기 약 1분 전부터 섞습니다.';
+    createEngine(); seekBeforeTransition(engine);
+    if (intent === playbackIntent && playbackLifecycle.canPlay()) {
+      engine.resume(); wantsPlayback = true; playbackStarted = true;
+    }
     $('demo-play').disabled = false; $('demo-play').textContent = '데모 다시 듣기'; $('pause').disabled = false; $('stop').disabled = false;
-    message('전환 약 3초 전부터 재생합니다. 두 곡의 BPM과 박자 위치를 맞춰 겹칩니다.'); renderTracks();
+    message(playbackStarted ? '전환 3초 전부터 재생합니다. 다음 곡의 박자를 맞추고 약 1분 동안 볼륨을 교차합니다.' : 'MP4 두 곡이 준비됐습니다. 재생을 눌러 전환 구간을 들어보세요.'); renderTracks();
   } catch (error) { if (token === generation) message(error.message); }
   finally { if (token === generation) busy = false; }
 });
@@ -214,12 +233,25 @@ $('demo-play').addEventListener('click', async () => {
     if (context.state !== 'running') throw new Error('오디오를 시작하지 못했습니다. 재생 버튼을 다시 눌러 주세요.');
     if (targetEngine.snapshot().state !== 'paused') {
       targetEngine.prepare(mixOptions);
-      if (sourceMode === 'demo') targetEngine.seek(Math.max(0, tracks[0].buffer.duration - mixOptions.fadeDuration - 3));
+      if (sourceMode === 'demo') seekBeforeTransition(targetEngine);
     }
     targetEngine.resume(); wantsPlayback = true; playbackStarted = true;
     $('pause').disabled = false; $('stop').disabled = false; $('pause').textContent = '일시정지';
-    $('demo-play').textContent = sourceMode === 'demo' ? '데모 다시 듣기' : '현재 곡 처음부터'; message('재생 중 · 분석한 박자에 맞춰 다음 곡으로 전환합니다.');
+    $('demo-play').textContent = sourceMode === 'demo' && tracks.length > 1 ? '데모 다시 듣기' : '현재 곡 처음부터'; message('재생 중 · 분석한 박자에 맞춰 다음 곡으로 전환합니다.');
   } catch (error) { if (token === generation && targetEngine === engine && intent === playbackIntent) message(error.message); }
+});
+$('preview-mix').addEventListener('click', async () => {
+  if (busy || !engine || tracks.length < 2 || !allowPlaybackRequest()) return;
+  waveTransport?.cancel();
+  const target = engine, token = generation, intent = ++playbackIntent;
+  try {
+    await getContext().resume();
+    if (token !== generation || target !== engine || intent !== playbackIntent || !playbackLifecycle.canPlay()) return;
+    target.prepare(mixOptions); seekBeforeTransition(target); target.resume();
+    wantsPlayback = true; playbackStarted = true;
+    $('pause').disabled = false; $('stop').disabled = false; $('pause').textContent = '일시정지';
+    message('전환 3초 전부터 재생합니다. 두 곡의 소리가 함께 들리는지 확인해 보세요.');
+  } catch (error) { if (token === generation && target === engine) message(error.message); }
 });
 $('pause').addEventListener('click', async () => {
   if (!engine) return;
@@ -377,9 +409,9 @@ function frame() {
     const plan = snapshot.plan;
     $('wave-detail').textContent = plan
       ? plan.mode === 'beatmatched'
-        ? `비트매칭 · ${plan.fadeDuration.toFixed(1)}초 겹침 · 다음 곡 ${plan.rate.toFixed(3)}배속`
+        ? `비트매칭 · ${plan.fadeDuration.toFixed(1)}초 겹침 · 다음 곡 ${plan.rate.toFixed(3)}배속${plan.cue?.kind?.startsWith('quiet-') ? ' · 조용한 구간에 맞춤' : ''}`
         : plan.fadeDuration > 0 ? `${plan.fadeDuration.toFixed(1)}초 볼륨 교차 · 박자 정렬 없이 전환` : '겹칠 구간 없이 다음 곡으로 전환합니다.'
-      : '두 곡의 BPM과 박자 위치를 맞춰 이어 재생합니다.';
+      : '끝나기 약 1분 전부터 두 곡의 박자를 맞춰 이어 재생합니다.';
   }
   requestAnimationFrame(frame);
 }

@@ -56,6 +56,35 @@ function setup(options = {}) {
 const near = (actual, expected, tolerance = 1e-8) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} != ${expected}`);
 const tenPercent = Object.freeze({ overlapRatio: .1, beatmatch: false });
 
+test('a minute-long transition schedules both different-BPM sources and retains timing across pause and seek', () => {
+  const context = fakeContext(), engine = createAudioMixEngine({ context, scheduleAhead: 0 });
+  const outgoing = track('A', 114, 180), incoming = track('B', 126, 180);
+  engine.setTracks([outgoing, incoming]);
+  const prepared = engine.prepare({ fadeDuration: 60, beatmatch: true });
+  assert.equal(prepared.plan.mode, 'beatmatched');
+  near(prepared.plan.outgoingPosition, 120);
+  near(prepared.plan.fadeDuration, 60);
+  near(prepared.plan.rate, 114 / 126);
+  const start = engine.resume();
+  near(context.sources[1].starts[0].time, start.plan.startTime);
+  near(context.sources[1].playbackRate.value, 114 / 126);
+  context.currentTime = start.plan.startTime + 30;
+  const middle = engine.snapshot();
+  assert.ok(middle.decks.every(deck => deck.playing));
+  middle.decks.forEach(deck => near(deck.gain, Math.SQRT1_2));
+  near(middle.decks[1].position, 30 * 114 / 126);
+  engine.pause();
+  context.currentTime += 100;
+  const resumed = engine.resume();
+  resumed.decks.forEach((deck, index) => near(deck.position, middle.decks[index].position));
+  near(resumed.plan.endTime - context.currentTime, 30);
+  engine.seek(119);
+  const before = engine.snapshot();
+  assert.equal(before.decks[1].playing, false);
+  near(before.plan.startTime - context.currentTime, 1);
+  engine.dispose();
+});
+
 test('10% mode schedules two original-speed sources and an equal-power 18-second overlap for a 3-minute file', () => {
   const context = fakeContext(), engine = createAudioMixEngine({ context, scheduleAhead: 0 });
   engine.setTracks([track('A', 120, 180), track('B', 126, 120)]);
