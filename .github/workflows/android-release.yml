@@ -19,7 +19,6 @@ jobs:
       SCYL_SUPABASE_URL: ${{ vars.SCYL_SUPABASE_URL }}
       SCYL_SUPABASE_ANON_KEY: ${{ vars.SCYL_SUPABASE_ANON_KEY }}
       SCYL_APPLE_MUSIC_DEVELOPER_TOKEN: ${{ secrets.SCYL_APPLE_MUSIC_DEVELOPER_TOKEN }}
-      SCYL_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/scyl-release-signing/upload.p12
       SCYL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCYL_ANDROID_KEYSTORE_PASSWORD }}
       SCYL_ANDROID_KEY_ALIAS: ${{ secrets.SCYL_ANDROID_KEY_ALIAS }}
       SCYL_ANDROID_KEY_PASSWORD: ${{ secrets.SCYL_ANDROID_KEY_PASSWORD }}
@@ -43,6 +42,8 @@ jobs:
           SCYL_ANDROID_KEYSTORE_BASE64: ${{ secrets.SCYL_ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -eu
+          SCYL_ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/scyl-release-signing/upload.p12"
+          echo "SCYL_ANDROID_KEYSTORE_PATH=$SCYL_ANDROID_KEYSTORE_PATH" >> "$GITHUB_ENV"
           test -n "$SCYL_ANDROID_KEYSTORE_BASE64"
           test -n "$SCYL_ANDROID_KEYSTORE_PASSWORD"
           test -n "$SCYL_ANDROID_KEY_ALIAS"
@@ -78,4 +79,4 @@ jobs:
       - name: Remove runner signing material
         if: always()
         run: |
-          rm -f -- "$SCYL_ANDROID_KEYSTORE_PATH"
+          rm -f -- "$RUNNER_TEMP/scyl-release-signing/upload.p12"
