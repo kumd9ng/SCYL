@@ -2,6 +2,7 @@ import {copyFile,mkdir,readFile,readdir,unlink,writeFile} from 'node:fs/promises
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {opaqueIosIcon} from './opaque-ios-icon.mjs';
 const root=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 const android=path.join(root,'android','app','src','main','res');
 const ios=path.join(root,'ios','App','App','Assets.xcassets');
@@ -62,7 +63,8 @@ styles=styles.replace(/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>
     </style>`);
 await write(stylesFile,styles);
 const icon1024=path.join(root,'assets','scyl-icon-1024.png');
-await copy(icon1024,path.join(ios,'AppIcon.appiconset','AppIcon-512@2x.png'));
+const opaqueIcon=opaqueIosIcon(await readFile(icon1024));
+await write(path.join(ios,'AppIcon.appiconset','AppIcon-512@2x.png'),opaqueIcon);
 await write(path.join(ios,'AppIcon.appiconset','Contents.json'),JSON.stringify({images:[{filename:'AppIcon-512@2x.png',idiom:'universal',platform:'ios',size:'1024x1024'}],info:{author:'xcode',version:1}},null,2)+'\n');
 for(const old of ['splash-2732x2732.png','splash-2732x2732-1.png','splash-2732x2732-2.png'])await removeOwned(path.join(ios,'Splash.imageset',old),ios);
 await copy(icon1024,path.join(ios,'Splash.imageset','scyl-splash.png'));
@@ -86,6 +88,6 @@ for(const [density,size] of Object.entries(densitySizes)){
   const expected=sha(await readFile(path.join(root,'assets',`scyl-icon-${size}.png`)));
   for(const name of ['ic_launcher.png','ic_launcher_round.png'])if(sha(await readFile(path.join(android,`mipmap-${density}`,name)))!==expected)throw Error('Android icon copy mismatch');
 }
-if(sha(await readFile(icon1024))!==sha(await readFile(path.join(ios,'AppIcon.appiconset','AppIcon-512@2x.png'))))throw Error('iOS icon copy mismatch');
+if(sha(opaqueIcon)!==sha(await readFile(path.join(ios,'AppIcon.appiconset','AppIcon-512@2x.png'))))throw Error('iOS RGB icon mismatch');
 if(sha(await readFile(icon1024))!==sha(await readFile(path.join(ios,'Splash.imageset','scyl-splash.png'))))throw Error('iOS splash copy mismatch');
-console.log('SCYL icons installed: 10 Android legacy PNGs, circular adaptive vector with orange indicator, themed monochrome, iOS 1024 PNG, off-white launch screens. All 12 PNG copy hashes verified.');
+console.log('SCYL icons installed: 10 Android legacy PNGs, circular adaptive vector with orange indicator, themed monochrome, opaque iOS 1024 RGB PNG, off-white launch screens. 11 original PNG copy hashes and the lossless iOS RGB format conversion verified.');

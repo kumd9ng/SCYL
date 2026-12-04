@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "preparedAt": "2026-12-04",
+  "sourceVersion": "0.4.17",
+  "status": "draft-not-submitted",
+  "readyForReview": false,
+  "appName": "SCYL",
+  "currentBundleIdentifier": "com.scyl.app",
+  "identifierOwnershipConfirmed": false,
+  "primaryLocale": "ko-KR",
+  "appInterfaceLanguages": ["ko"],
+  "suggestedCategories": {
+    "appStore": "MUSIC",
+    "googlePlay": "MUSIC_AND_AUDIO"
+  },
+  "requiredPublisherFields": {
+    "legalPublisherName": null,
+    "publicSupportEmail": null,
+    "reviewContactName": null,
+    "reviewContactEmail": null,
+    "reviewContactPhone": null,
+    "supportUrl": null,
+    "approvedPrivacyPolicyUrl": null,
+    "accountDeletionUrl": null,
+    "copyright": null
+  },
+  "ko-KR": {
+    "appStore": {
+      "name": "SCYL",
+      "subtitle": "내 음악의 흐름을 잇는 두 개의 LP",
+      "promotionalText": "기기의 음악과 오디오가 담긴 MP4를 골라 두 곡의 파형을 살펴보세요. 추정 BPM에 맞춘 전환과 필터·에코로 나만의 음악 흐름을 만들어 보세요.",
+      "keywords": "음악,플레이리스트,로컬파일,MP4,믹싱,크로스페이드,파형,BPM,LP",
+      "description": "SCYL은 Songs Change Your Life.의 약자입니다. 현재 곡과 다음 곡을 두 개의 원형 LP로 보여 주며, 음악을 고르고 이어 듣는 과정을 한 화면에 담습니다.\n\n내 파일로 음악 연결하기\n기기의 음악 파일이나 오디오가 포함된 MP4를 선택하세요. 파일의 파형과 BPM을 기기에서 분석하고, 조건이 맞으면 다음 곡의 재생 속도를 조절해 추정 박자를 맞춥니다. 전환 그래프를 밀어 위치를 옮기고 필터와 에코를 사용할 수 있습니다. 기본 전환은 곡이 끝나기 약 1분 전에 시작하며, 곡의 길이와 분석 결과에 따라 달라집니다. 박자 분석이 불확실하면 일반 크로스페이드 또는 곡 전환을 사용합니다. 재생 속도가 바뀌면 음높이도 함께 바뀝니다.\n\nYouTube 링크를 내 순서로\n개별 영상 링크를 모으고 순서를 정해 공식 플레이어로 재생하세요. 목록은 기기에 저장되며 JSON 파일로 내보낼 수 있습니다. YouTube 음원을 다운로드하거나 추출하지 않습니다. 광고, 지역 제한과 재생 가능 여부는 YouTube에서 정합니다.\n\nApple의 공개 음악 목록 검색\n곡명이나 아티스트명으로 미국 공개 음악 목록을 검색하고, 같은 아티스트의 다른 곡을 LP 카드로 살펴볼 수 있습니다. 선택한 곡은 Apple 공식 플레이어에서 엽니다. 이 기능은 Apple의 개인화 추천이나 개인 보관함 가져오기가 아니며 Apple Music 음원 비트매칭은 지원하지 않습니다.\n\n나를 닮은 고양이\nMEOW와 SCYL의 공통 계정으로 고양이와 MBTI를 함께 사용하세요. 이메일 본인 확인과 비밀번호 로그인을 지원합니다.\n\n선택한 음악 파일과 분석 결과는 서버에 업로드하지 않습니다. 파일 목록과 분석 결과는 앱을 다시 열면 다시 선택해야 합니다. 파일당 최대 60 MiB·12분, 최대 100개를 선택할 수 있으며 재생 가능한 코덱은 기기에 따라 다릅니다. 앱이 화면을 벗어나면 재생이 일시정지됩니다. 현재 화면 언어는 한국어입니다."
+    },
+    "googlePlay": {
+      "title": "SCYL",
+      "shortDescription": "두 개의 LP로 음악을 고르고, 기기의 음악·MP4 파일을 분석해 이어 듣는 플레이어",
+      "fullDescriptionFrom": "ko-KR.appStore.description"
+    }
+  },
+  "en-US": {
+    "appStore": {
+      "name": "SCYL",
+      "subtitle": "Two dials. Your music flow.",
+      "promotionalText": "Choose local music or audio-bearing MP4 files, explore two waveforms, and shape the transition with estimated BPM alignment, a filter, and echo.",
+      "keywords": "music,playlist,local files,MP4,mixing,crossfade,waveform,BPM,turntable",
+      "description": "SCYL stands for Songs Change Your Life. Two circular LP dials show the track playing now and the one coming next.\n\nConnect your own files\nChoose music files or MP4 files containing audio. SCYL analyzes their waveforms and estimates BPM on your device. When the analysis and tempo ratio are suitable, it adjusts the next track's playback speed to align estimated beats. Drag the transition graph to seek, and use filter and echo controls. The default transition starts about one minute before the current track ends; its timing depends on track length and analysis. Uncertain results use an ordinary crossfade or track change. Playback-speed changes also change pitch.\n\nArrange YouTube links\nCollect individual video links, arrange their order, and listen through official players. Your list is stored on the device and can be exported as JSON. SCYL does not download or extract YouTube audio. YouTube controls ads, regional restrictions, and playback availability.\n\nSearch Apple's public music catalog\nSearch the US public music catalog by song or artist, then explore other songs by the same artist on circular LP cards. Selected songs open in Apple's official player. This is not Apple's personalized recommendation service or a personal-library import. Apple Music audio beatmatching is not supported.\n\nChoose your companion\nUse a shared MEOW and SCYL account for your cat choice and MBTI. Email verification and password sign-in are supported.\n\nSelected music files and analysis results are not uploaded. Select your files again after reopening the app. Choose up to 100 files, with a limit of 60 MiB and 12 minutes per file. Supported codecs depend on your device. Playback pauses when the app leaves the foreground. The app interface is currently in Korean."
+    },
+    "googlePlay": {
+      "title": "SCYL",
+      "shortDescription": "Arrange music on two LP dials and blend local audio or MP4 files",
+      "fullDescriptionFrom": "en-US.appStore.description"
+    }
+  }
+}

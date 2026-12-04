@@ -1,0 +1,81 @@
+name: Android signed release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-signed-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Signed Android App Bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SCYL_SUPABASE_URL: ${{ vars.SCYL_SUPABASE_URL }}
+      SCYL_SUPABASE_ANON_KEY: ${{ vars.SCYL_SUPABASE_ANON_KEY }}
+      SCYL_APPLE_MUSIC_DEVELOPER_TOKEN: ${{ secrets.SCYL_APPLE_MUSIC_DEVELOPER_TOKEN }}
+      SCYL_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/scyl-release-signing/upload.p12
+      SCYL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.SCYL_ANDROID_KEYSTORE_PASSWORD }}
+      SCYL_ANDROID_KEY_ALIAS: ${{ secrets.SCYL_ANDROID_KEY_ALIAS }}
+      SCYL_ANDROID_KEY_PASSWORD: ${{ secrets.SCYL_ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Select Java 21
+        run: |
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: Restore private upload key
+        env:
+          SCYL_ANDROID_KEYSTORE_BASE64: ${{ secrets.SCYL_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -eu
+          test -n "$SCYL_ANDROID_KEYSTORE_BASE64"
+          test -n "$SCYL_ANDROID_KEYSTORE_PASSWORD"
+          test -n "$SCYL_ANDROID_KEY_ALIAS"
+          test -n "$SCYL_ANDROID_KEY_PASSWORD"
+          umask 077
+          mkdir -p "$(dirname "$SCYL_ANDROID_KEYSTORE_PATH")"
+          printf '%s' "$SCYL_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$SCYL_ANDROID_KEYSTORE_PATH"
+      - name: Install dependencies
+        run: npm ci
+      - name: Check release signing and account configuration
+        run: node scripts/android-release.mjs
+      - name: Ensure Android SDK 36
+        run: |
+          "${ANDROID_HOME:?Android SDK path is not configured}/cmdline-tools/latest/bin/sdkmanager" \
+            --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0"
+      - name: Synchronize Android project
+        run: npm run native:android
+      - name: Compile signed release bundle
+        working-directory: android
+        run: bash ./gradlew --no-daemon bundleRelease
+      - name: Verify every signed bundle entry
+        run: node scripts/android-release.mjs --bundle android/app/build/outputs/bundle/release/app-release.aab > android-release-manifest.json
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: scyl-android-release-${{ github.run_number }}
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            android-release-manifest.json
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Remove runner signing material
+        if: always()
+        run: |
+          rm -f -- "$SCYL_ANDROID_KEYSTORE_PATH"

@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+// Release credentials are supplied only by the local private store or CI secrets.
+// Never fall back to the Android debug key or silently produce an unsigned release.
+def releaseSigningNames = [
+    'SCYL_ANDROID_KEYSTORE_PATH', 'SCYL_ANDROID_KEYSTORE_PASSWORD',
+    'SCYL_ANDROID_KEY_ALIAS', 'SCYL_ANDROID_KEY_PASSWORD'
+]
+def releaseSigningReady = releaseSigningNames.every { System.getenv(it)?.trim() }
+
 android {
     namespace = "com.scyl.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,11 +24,31 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        scylRelease {
+            if (releaseSigningReady) {
+                storeFile file(System.getenv('SCYL_ANDROID_KEYSTORE_PATH'))
+                storePassword System.getenv('SCYL_ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('SCYL_ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('SCYL_ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.scylRelease
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def releaseRequested = graph.allTasks.any {
+        it.project == project && it.name.matches('(?i)(assemble|bundle|package|sign).*release.*')
+    }
+    if (releaseRequested && !releaseSigningReady) {
+        throw new GradleException('SCYL release signing is not configured. Supply the four SCYL_ANDROID signing environment variables; debug/unsigned release fallback is disabled.')
     }
 }
 

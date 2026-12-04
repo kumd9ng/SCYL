@@ -1,0 +1,71 @@
+name: iOS App Store build
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'unsigned-archive: compile only; signed-ipa: export; upload: send to App Store Connect'
+        required: true
+        default: unsigned-archive
+        type: choice
+        options:
+          - unsigned-archive
+          - signed-ipa
+          - upload
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-store-release
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    name: iOS device archive and App Store package
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      SCYL_SUPABASE_URL: ${{ vars.SCYL_SUPABASE_URL }}
+      SCYL_SUPABASE_ANON_KEY: ${{ vars.SCYL_SUPABASE_ANON_KEY }}
+      SCYL_APPLE_MUSIC_DEVELOPER_TOKEN: ${{ secrets.SCYL_APPLE_MUSIC_DEVELOPER_TOKEN }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate signing-profile rejection rules
+        run: node --test tests/ios-signing-profile.test.mjs
+      - name: Synchronize iOS project
+        run: npm run native:ios
+      - name: Lint native property lists
+        run: plutil -lint ios/App/App/Info.plist ios/App/App/PrivacyInfo.xcprivacy
+      - name: Archive, export, or upload
+        id: release
+        env:
+          RELEASE_MODE: ${{ inputs.mode }}
+          SCYL_APPLE_TEAM_ID: ${{ vars.SCYL_APPLE_TEAM_ID }}
+          SCYL_IOS_P12_BASE64: ${{ secrets.SCYL_IOS_P12_BASE64 }}
+          SCYL_IOS_P12_PASSWORD: ${{ secrets.SCYL_IOS_P12_PASSWORD }}
+          SCYL_IOS_PROFILE_BASE64: ${{ secrets.SCYL_IOS_PROFILE_BASE64 }}
+          SCYL_ASC_KEY_ID: ${{ secrets.SCYL_ASC_KEY_ID }}
+          SCYL_ASC_ISSUER_ID: ${{ secrets.SCYL_ASC_ISSUER_ID }}
+          SCYL_ASC_PRIVATE_KEY: ${{ secrets.SCYL_ASC_PRIVATE_KEY }}
+        run: bash scripts/ios-release.sh "$RELEASE_MODE"
+      - name: Save unsigned device archive or signed IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: scyl-ios-${{ inputs.mode }}-${{ github.run_number }}
+          path: |
+            ${{ steps.release.outputs.artifact_directory }}/*.zip
+            ${{ steps.release.outputs.artifact_directory }}/export/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
