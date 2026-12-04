@@ -3,6 +3,7 @@ import { TRANSITION_MODES } from './lib/transition.mjs';
 import { createYouTubeOverlapController } from './lib/youtube-overlap.mjs';
 import { createNativeLifecycleController } from './lib/native-lifecycle.mjs';
 import { mountAccount } from './lib/account-ui.mjs';
+import { finishAccountDeletion } from './lib/account-deletion-cleanup.mjs';
 
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEY = 'scyl.session.v1';
@@ -780,7 +781,11 @@ function connectYouTube({ retry = false } = {}) {
 }
 $('connect-youtube').addEventListener('click', connectYouTube);
 $('retry-youtube').addEventListener('click', () => connectYouTube({ retry: true }));
-accountGate = mountAccount({ onLock() { pausePlayback('계정 인증 후 재생할 수 있습니다.'); } });
+accountGate = mountAccount({
+  deletionIntent: new URL(window.location.href).searchParams.get('account') === 'delete',
+  onLock() { pausePlayback('계정 인증 후 재생할 수 있습니다.'); },
+  onDeleted: finishAccountDeletion,
+});
 if (youtubeConsent) connectYouTube();
 else setStatus('YouTube 연결 동의 후 재생할 수 있어요');
 setInterval(tick, 100);

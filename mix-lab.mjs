@@ -3,6 +3,7 @@ import { loadAudioFile } from './lib/audio-files.mjs';
 import { createFilePlaybackLifecycle } from './lib/file-playback-lifecycle.mjs';
 import { createWaveformTransport, WAVEFORM_VIEW_SECONDS } from './lib/waveform-transport.mjs';
 import { mountAccount } from './lib/account-ui.mjs';
+import { finishAccountDeletion } from './lib/account-deletion-cleanup.mjs';
 import { mountAppleMusicPanel } from './lib/apple-music-panel.mjs';
 
 const $ = id => document.getElementById(id);
@@ -17,7 +18,10 @@ let generation = 0, playbackIntent = 0, loadingNext = false, wantsPlayback = fal
 let waveTransport = null;
 let playbackStarted = false;
 let appleMusicPanel;
-const accountGate = mountAccount({ onLock() { waveTransport?.cancel(); playbackIntent++; wantsPlayback = false; engine?.pause(); appleMusicPanel?.clear(); } });
+const accountGate = mountAccount({
+  onLock() { waveTransport?.cancel(); playbackIntent++; wantsPlayback = false; engine?.pause(); appleMusicPanel?.clear(); },
+  onDeleted: finishAccountDeletion,
+});
 const format = seconds => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, '0')}`;
 function message(text) { if (text !== lastStatus) { $('engine-message').textContent = text; lastStatus = text; } }
 function syncPlaybackControls(snapshot = engine?.snapshot()) {

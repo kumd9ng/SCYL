@@ -1,0 +1,4 @@
+# JWT validation is performed inside the handler using getUser + getClaims.
+# This also supports current publishable keys without legacy gateway JWT assumptions.
+[functions.delete-scyl-account]
+verify_jwt = false

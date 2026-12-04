@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { createAudioMixEngine } from '../lib/audio-engine.mjs';
 import { createFilePlaybackLifecycle } from '../lib/file-playback-lifecycle.mjs';
+import { finishAccountDeletion } from '../lib/account-deletion-cleanup.mjs';
 
 // Exercise the real page handlers and engine together. File decoding, browser
 // drawing, and account UI are separate adapters; no production auth is changed.
@@ -67,7 +68,7 @@ async function setup({ load = async (file, options) => decoded(file, options) } 
     addEventListener(name, callback) { this.events.set(name, callback); } };
   const sandbox = {
     document, window: { AudioContext: AudioContextFake }, console, URL, File, Blob, AbortController, DOMException, crypto,
-    createAudioMixEngine, loadAudioFile: load,
+    createAudioMixEngine, finishAccountDeletion, loadAudioFile: load,
     createFilePlaybackLifecycle: options => createFilePlaybackLifecycle({ ...options, isHidden: () => document.hidden, isNativePlatform: () => false }),
     createWaveformTransport(options) { waveOptions = options; return { cancel() {}, isSeeking: () => false }; },
     WAVEFORM_VIEW_SECONDS: 20,
